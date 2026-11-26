@@ -1,0 +1,602 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+-- ===== ตั้งค่า =====
+-- รูปปก: ใส่ "rbxassetid://เลขไอดี" (อัปโหลดรูปเป็น Decal/Image ใน Roblox ก่อน)
+-- หรือชื่อไฟล์ในโฟลเดอร์ workspace ของ executor ถ้ามี getcustomasset
+local COVER_IMAGE = ""
+local INTRO_TEXT = "ไร้ซึ่งปาฏิหาริย์ เหลือเพียงความว่างเปล่าที่กลืนกินทุกสิ่ง"
+local INTRO_HOLD = 2.6 -- วินาทีที่ข้อความค้างบนจอ
+
+-- ===== สี =====
+local C = {
+    bg     = Color3.fromRGB(20, 22, 28),
+    field  = Color3.fromRGB(32, 35, 45),
+    border = Color3.fromRGB(46, 51, 64),
+    text   = Color3.fromRGB(232, 234, 240),
+    muted  = Color3.fromRGB(138, 144, 160),
+    off    = Color3.fromRGB(58, 63, 78),
+    ink    = Color3.fromRGB(20, 22, 28),
+    err    = Color3.fromRGB(230, 110, 110),
+}
+
+-- กุญแจแต่ละดอกมีสีโลหะของตัวเอง ทั้ง UI จะเปลี่ยนโทนตามดอกที่เลือก
+local KEYS = {
+    { label = "Iron",   name = "Iron Key",   mode = "Open10", color = Color3.fromRGB(143, 163, 184) },
+    { label = "Copper", name = "Copper Key", mode = "Open10", color = Color3.fromRGB(217, 130, 74) },
+    { label = "Gold",   name = "Gold Key",   mode = "Open1",  color = Color3.fromRGB(242, 193, 78) },
+}
+local MODES = {
+    { label = "เปิด ×1",  value = "Open1" },
+    { label = "เปิด ×10", value = "Open10" },
+}
+
+-- ===== ตัวช่วย =====
+local function new(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+
+local function corner(o, r)
+    new("UICorner", { CornerRadius = UDim.new(0, r) }, o)
+end
+
+local function tween(o, props, t)
+    TweenService:Create(
+        o,
+        TweenInfo.new(t or 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        props
+    ):Play()
+end
+
+local function resolveImage(src)
+    if not src or src == "" then return nil end
+    if src:find("rbxasset") or src:find("^http") then return src end
+    if getcustomasset then
+        local ok, res = pcall(getcustomasset, src)
+        if ok then return res end
+    end
+    return nil
+end
+
+-- ===== ที่วาง GUI =====
+local okParent, guiParent = pcall(function()
+    return (gethui and gethui()) or game:GetService("CoreGui")
+end)
+if not okParent or not guiParent then
+    guiParent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+for _, n in ipairs({ "ChestAutoGui", "ChestIntro" }) do
+    local old = guiParent:FindFirstChild(n)
+    if old then old:Destroy() end
+end
+
+-- ===== ข้อความเปิดตัวกลางจอ =====
+local introDone = false
+task.spawn(function()
+    local introGui = new("ScreenGui", {
+        Name = "ChestIntro",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 100,
+    }, guiParent)
+
+    local overlay = new("Frame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = Color3.new(0, 0, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+    }, introGui)
+
+    local img = resolveImage(COVER_IMAGE)
+    local cover
+    if img then
+        cover = new("ImageLabel", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, -90),
+            Size = UDim2.new(0, 150, 0, 150),
+            BackgroundTransparency = 1,
+            Image = img,
+            ImageTransparency = 1,
+        }, overlay)
+        corner(cover, 16)
+    end
+
+    local label = new("TextLabel", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, img and 60 or 0),
+        Size = UDim2.new(0.8, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Text = INTRO_TEXT,
+        TextWrapped = true,
+        TextColor3 = Color3.fromRGB(235, 237, 242),
+        TextTransparency = 1,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 24,
+    }, overlay)
+    new("UISizeConstraint", { MaxSize = Vector2.new(460, math.huge) }, label)
+
+    tween(overlay, { BackgroundTransparency = 0.25 }, 0.6)
+    task.wait(0.4)
+    tween(label, { TextTransparency = 0 }, 1.0)
+    if cover then tween(cover, { ImageTransparency = 0 }, 1.0) end
+    task.wait(1.0 + INTRO_HOLD)
+    tween(label, { TextTransparency = 1 }, 0.8)
+    if cover then tween(cover, { ImageTransparency = 1 }, 0.8) end
+    tween(overlay, { BackgroundTransparency = 1 }, 0.8)
+    task.wait(0.9)
+    introGui:Destroy()
+    introDone = true
+end)
+
+-- ===== Remotes =====
+local Functions = ReplicatedStorage
+    :WaitForChild("Chest")
+    :WaitForChild("Remotes")
+    :WaitForChild("Functions")
+local BuyKey = Functions:WaitForChild("BuyKey")
+local UseKey = Functions:WaitForChild("UseKey")
+
+-- ===== State =====
+local buyOn, openOn = false, false
+local buyToken, openToken = 0, 0
+local buyCount, openCount = 0, 0
+local errBuy, errOpen = "", ""
+local keyIndex, modeIndex = 1, 2
+
+-- ===== ธีมสีตามกุญแจ =====
+local accent = KEYS[1].color
+local themed = {}
+local function onTheme(fn)
+    table.insert(themed, fn)
+    fn(accent)
+end
+local function setAccent(c)
+    accent = c
+    for _, fn in ipairs(themed) do fn(c) end
+end
+
+-- ===== หน้าต่างหลัก =====
+local gui = new("ScreenGui", { Name = "ChestAutoGui", ResetOnSpawn = false }, guiParent)
+gui.Enabled = false
+
+local main = new("Frame", {
+    Name = "Main",
+    Size = UDim2.new(0, 272, 0, 0),
+    AutomaticSize = Enum.AutomaticSize.Y,
+    Position = UDim2.new(0.5, -136, 0.2, 0),
+    BackgroundColor3 = C.bg,
+    BorderSizePixel = 0,
+}, gui)
+corner(main, 12)
+new("UIStroke", { Color = C.border, Thickness = 1 }, main)
+new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, main)
+
+local header = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 44),
+    BackgroundTransparency = 1,
+    LayoutOrder = 1,
+}, main)
+
+local dot = new("Frame", {
+    Size = UDim2.new(0, 10, 0, 10),
+    Position = UDim2.new(0, 14, 0.5, -5),
+    BackgroundColor3 = accent,
+    BorderSizePixel = 0,
+}, header)
+corner(dot, 5)
+onTheme(function(c) tween(dot, { BackgroundColor3 = c }) end)
+
+new("TextLabel", {
+    Text = "Chest Auto",
+    Font = Enum.Font.GothamBold,
+    TextSize = 15,
+    TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    BackgroundTransparency = 1,
+    Position = UDim2.new(0, 32, 0, 0),
+    Size = UDim2.new(1, -110, 1, 0),
+}, header)
+
+local function headerButton(text, xOffset)
+    local b = new("TextButton", {
+        Text = text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 16,
+        TextColor3 = C.muted,
+        AutoButtonColor = false,
+        BackgroundColor3 = C.field,
+        BorderSizePixel = 0,
+        Size = UDim2.new(0, 28, 0, 28),
+        Position = UDim2.new(1, xOffset, 0.5, -14),
+    }, header)
+    corner(b, 8)
+    return b
+end
+local closeBtn = headerButton("×", -40)
+local minBtn = headerButton("–", -72)
+
+new("Frame", {
+    Size = UDim2.new(1, 0, 0, 1),
+    BackgroundColor3 = C.border,
+    BorderSizePixel = 0,
+    LayoutOrder = 2,
+}, main)
+
+local body = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 0),
+    AutomaticSize = Enum.AutomaticSize.Y,
+    BackgroundTransparency = 1,
+    LayoutOrder = 3,
+}, main)
+new("UIPadding", {
+    PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12),
+    PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
+}, body)
+new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, body)
+
+local order = 0
+local function nextOrder()
+    order += 1
+    return order
+end
+
+local function section(caption)
+    local f = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = nextOrder(),
+    }, body)
+    new("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, f)
+    new("TextLabel", {
+        Text = caption,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 14),
+        LayoutOrder = 1,
+    }, f)
+    return f
+end
+
+-- ตัวเลือกแบบแถบ (กดเลือกทีละอัน)
+local function segmented(parent, options, startIndex, onChange)
+    local holder = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 34),
+        BackgroundColor3 = C.field,
+        BorderSizePixel = 0,
+        LayoutOrder = 2,
+    }, parent)
+    corner(holder, 9)
+    new("UIPadding", {
+        PaddingTop = UDim.new(0, 3), PaddingBottom = UDim.new(0, 3),
+        PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 3),
+    }, holder)
+    new("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        Padding = UDim.new(0, 3),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, holder)
+
+    local n = #options
+    local selected = startIndex
+    local buttons = {}
+
+    local function render()
+        for i, b in ipairs(buttons) do
+            local on = (i == selected)
+            tween(b, {
+                BackgroundTransparency = on and 0 or 1,
+                BackgroundColor3 = on and accent or C.field,
+            })
+            b.TextColor3 = on and C.ink or C.muted
+        end
+    end
+
+    for i, opt in ipairs(options) do
+        local b = new("TextButton", {
+            Size = UDim2.new(1 / n, -(3 * (n - 1)) / n, 1, 0),
+            BackgroundColor3 = accent,
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            AutoButtonColor = false,
+            Text = opt.label,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 13,
+            TextColor3 = C.muted,
+            LayoutOrder = i,
+        }, holder)
+        corner(b, 7)
+        buttons[i] = b
+        b.MouseButton1Click:Connect(function()
+            selected = i
+            render()
+            onChange(i)
+        end)
+    end
+
+    onTheme(function() render() end)
+
+    return {
+        set = function(i)
+            selected = i
+            render()
+        end,
+    }
+end
+
+-- ช่องกรอกตัวเลข
+local function field(parent, caption, default, idx)
+    local f = new("Frame", {
+        Size = UDim2.new(1 / 3, -6, 0, 50),
+        BackgroundTransparency = 1,
+        LayoutOrder = idx,
+    }, parent)
+    new("TextLabel", {
+        Text = caption,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 14),
+    }, f)
+    local box = new("TextBox", {
+        Text = tostring(default),
+        Position = UDim2.new(0, 0, 0, 18),
+        Size = UDim2.new(1, 0, 0, 32),
+        BackgroundColor3 = C.field,
+        BorderSizePixel = 0,
+        TextColor3 = C.text,
+        Font = Enum.Font.Gotham,
+        TextSize = 14,
+        ClearTextOnFocus = false,
+    }, f)
+    corner(box, 8)
+    local st = new("UIStroke", {
+        Color = C.field,
+        Thickness = 1,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, box)
+    box.Focused:Connect(function() st.Color = accent end)
+    box.FocusLost:Connect(function() st.Color = C.field end)
+    return box
+end
+
+-- สวิตช์เปิด/ปิด
+local function switch(title, onChange)
+    local row = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 52),
+        BackgroundColor3 = C.field,
+        BorderSizePixel = 0,
+        LayoutOrder = nextOrder(),
+    }, body)
+    corner(row, 10)
+
+    new("TextLabel", {
+        Text = title,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 14,
+        TextColor3 = C.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0, 12, 0, 8),
+        Size = UDim2.new(1, -80, 0, 18),
+    }, row)
+    local sub = new("TextLabel", {
+        Text = "",
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextColor3 = C.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0, 12, 0, 27),
+        Size = UDim2.new(1, -80, 0, 16),
+    }, row)
+
+    local track = new("Frame", {
+        Size = UDim2.new(0, 44, 0, 24),
+        Position = UDim2.new(1, -56, 0.5, -12),
+        BackgroundColor3 = C.off,
+        BorderSizePixel = 0,
+    }, row)
+    corner(track, 12)
+    local knob = new("Frame", {
+        Size = UDim2.new(0, 18, 0, 18),
+        Position = UDim2.new(0, 3, 0.5, -9),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        BorderSizePixel = 0,
+    }, track)
+    corner(knob, 9)
+
+    local hit = new("TextButton", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 2,
+    }, row)
+
+    local state = false
+    local function render()
+        tween(track, { BackgroundColor3 = state and accent or C.off })
+        tween(knob, { Position = state and UDim2.new(0, 23, 0.5, -9) or UDim2.new(0, 3, 0.5, -9) })
+    end
+    onTheme(function() render() end)
+
+    hit.MouseButton1Click:Connect(function()
+        state = not state
+        render()
+        onChange(state)
+    end)
+
+    return { setSub = function(t) sub.Text = t end }
+end
+
+-- ===== ส่วนเลือกกุญแจ / โหมด =====
+local modeSeg
+
+segmented(section("กุญแจ"), KEYS, keyIndex, function(i)
+    keyIndex = i
+    setAccent(KEYS[i].color)
+    -- สลับโหมดเป็นค่าเริ่มต้นของกุญแจดอกนั้น (ยังกดเปลี่ยนเองได้)
+    for j, m in ipairs(MODES) do
+        if m.value == KEYS[i].mode then
+            modeIndex = j
+            modeSeg.set(j)
+        end
+    end
+end)
+
+modeSeg = segmented(section("โหมดเปิดหีบ"), MODES, modeIndex, function(i)
+    modeIndex = i
+end)
+
+-- ===== ช่องตัวเลข =====
+local fieldRow = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 50),
+    BackgroundTransparency = 1,
+    LayoutOrder = nextOrder(),
+}, body)
+new("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    Padding = UDim.new(0, 9),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, fieldRow)
+
+local amountBox    = field(fieldRow, "จำนวนซื้อ", 100, 1)
+local buyDelayBox  = field(fieldRow, "หน่วงซื้อ", 0.2, 2)
+local openDelayBox = field(fieldRow, "หน่วงเปิด", 0.2, 3)
+
+local function getDelay(box)
+    return math.max(tonumber(box.Text) or 0.2, 0.05)
+end
+
+-- ===== สวิตช์ + สถานะ =====
+local refresh
+local buySwitch, openSwitch
+
+buySwitch = switch("ซื้อกุญแจ", function(state)
+    buyOn = state
+    buyToken += 1
+    if not state then return end
+    local myToken = buyToken
+    task.spawn(function()
+        while buyOn and myToken == buyToken do
+            local ok, res = pcall(function()
+                return BuyKey:InvokeServer(KEYS[keyIndex].name, tonumber(amountBox.Text) or 1)
+            end)
+            if ok then
+                buyCount += 1
+                errBuy = ""
+            else
+                errBuy = "ซื้อไม่สำเร็จ: " .. string.sub(tostring(res), 1, 80)
+            end
+            refresh()
+            task.wait(getDelay(buyDelayBox))
+        end
+    end)
+end)
+
+openSwitch = switch("สุ่มผล (เปิดหีบ)", function(state)
+    openOn = state
+    openToken += 1
+    if not state then return end
+    local myToken = openToken
+    task.spawn(function()
+        while openOn and myToken == openToken do
+            local ok, res = pcall(function()
+                return UseKey:InvokeServer(KEYS[keyIndex].name, MODES[modeIndex].value)
+            end)
+            if ok then
+                openCount += 1
+                errOpen = ""
+            else
+                errOpen = "เปิดไม่สำเร็จ: " .. string.sub(tostring(res), 1, 80)
+            end
+            refresh()
+            task.wait(getDelay(openDelayBox))
+        end
+    end)
+end)
+
+local errLabel = new("TextLabel", {
+    Text = "",
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    TextColor3 = C.err,
+    TextWrapped = true,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    BackgroundTransparency = 1,
+    Size = UDim2.new(1, 0, 0, 0),
+    AutomaticSize = Enum.AutomaticSize.Y,
+    Visible = false,
+    LayoutOrder = nextOrder(),
+}, body)
+
+refresh = function()
+    buySwitch.setSub("ซื้อแล้ว " .. buyCount .. " ครั้ง")
+    openSwitch.setSub("เปิดแล้ว " .. openCount .. " ครั้ง")
+    local e = (errBuy ~= "" and errBuy) or errOpen
+    errLabel.Text = e
+    errLabel.Visible = e ~= ""
+end
+refresh()
+
+-- ===== ลากหน้าต่าง (รองรับมือถือ) =====
+do
+    local dragging, dragStart, startPos
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = main.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - dragStart
+            main.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + d.X,
+                startPos.Y.Scale, startPos.Y.Offset + d.Y
+            )
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+end
+
+-- ===== ย่อ / ปิด =====
+local minimized = false
+minBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    body.Visible = not minimized
+    minBtn.Text = minimized and "+" or "–"
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    buyOn, openOn = false, false
+    buyToken += 1
+    openToken += 1
+    gui:Destroy()
+end)
+
+-- ===== รอข้อความเปิดตัวจบ แล้วโชว์หน้าต่าง =====
+repeat task.wait() until introDone
+gui.Enabled = true
