@@ -3,12 +3,8 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
--- ===== ตั้งค่า =====
--- รูปปก: ใส่ "rbxassetid://เลขไอดี" (อัปโหลดรูปเป็น Decal/Image ใน Roblox ก่อน)
--- หรือชื่อไฟล์ในโฟลเดอร์ workspace ของ executor ถ้ามี getcustomasset
-local COVER_IMAGE = ""
 local INTRO_TEXT = "ไร้ซึ่งปาฏิหาริย์ เหลือเพียงความว่างเปล่าที่กลืนกินทุกสิ่ง"
-local INTRO_HOLD = 2.6 -- วินาทีที่ข้อความค้างบนจอ
+local INTRO_HOLD = 5.0 -- วินาทีที่ข้อความค้างบนจอ
 
 -- ===== สี =====
 local C = {
@@ -22,7 +18,6 @@ local C = {
     err    = Color3.fromRGB(230, 110, 110),
 }
 
--- กุญแจแต่ละดอกมีสีโลหะของตัวเอง ทั้ง UI จะเปลี่ยนโทนตามดอกที่เลือก
 local KEYS = {
     { label = "Iron",   name = "Iron Key",   mode = "Open10", color = Color3.fromRGB(143, 163, 184) },
     { label = "Copper", name = "Copper Key", mode = "Open10", color = Color3.fromRGB(217, 130, 74) },
@@ -33,7 +28,6 @@ local MODES = {
     { label = "เปิด ×10", value = "Open10" },
 }
 
--- ===== ตัวช่วย =====
 local function new(class, props, parent)
     local o = Instance.new(class)
     for k, v in pairs(props) do o[k] = v end
@@ -63,7 +57,6 @@ local function resolveImage(src)
     return nil
 end
 
--- ===== ที่วาง GUI =====
 local okParent, guiParent = pcall(function()
     return (gethui and gethui()) or game:GetService("CoreGui")
 end)
@@ -76,7 +69,6 @@ for _, n in ipairs({ "ChestAutoGui", "ChestIntro" }) do
     if old then old:Destroy() end
 end
 
--- ===== ข้อความเปิดตัวกลางจอ =====
 local introDone = false
 task.spawn(function()
     local introGui = new("ScreenGui", {
@@ -150,7 +142,6 @@ local buyCount, openCount = 0, 0
 local errBuy, errOpen = "", ""
 local keyIndex, modeIndex = 1, 2
 
--- ===== ธีมสีตามกุญแจ =====
 local accent = KEYS[1].color
 local themed = {}
 local function onTheme(fn)
@@ -162,7 +153,6 @@ local function setAccent(c)
     for _, fn in ipairs(themed) do fn(c) end
 end
 
--- ===== หน้าต่างหลัก =====
 local gui = new("ScreenGui", { Name = "ChestAutoGui", ResetOnSpawn = false }, guiParent)
 gui.Enabled = false
 
@@ -268,7 +258,6 @@ local function section(caption)
     return f
 end
 
--- ตัวเลือกแบบแถบ (กดเลือกทีละอัน)
 local function segmented(parent, options, startIndex, onChange)
     local holder = new("Frame", {
         Size = UDim2.new(1, 0, 0, 34),
@@ -334,7 +323,6 @@ local function segmented(parent, options, startIndex, onChange)
     }
 end
 
--- ช่องกรอกตัวเลข
 local function field(parent, caption, default, idx)
     local f = new("Frame", {
         Size = UDim2.new(1 / 3, -6, 0, 50),
@@ -373,7 +361,6 @@ local function field(parent, caption, default, idx)
     return box
 end
 
--- สวิตช์เปิด/ปิด
 local function switch(title, onChange)
     local row = new("Frame", {
         Size = UDim2.new(1, 0, 0, 52),
@@ -443,13 +430,11 @@ local function switch(title, onChange)
     return { setSub = function(t) sub.Text = t end }
 end
 
--- ===== ส่วนเลือกกุญแจ / โหมด =====
 local modeSeg
 
 segmented(section("กุญแจ"), KEYS, keyIndex, function(i)
     keyIndex = i
     setAccent(KEYS[i].color)
-    -- สลับโหมดเป็นค่าเริ่มต้นของกุญแจดอกนั้น (ยังกดเปลี่ยนเองได้)
     for j, m in ipairs(MODES) do
         if m.value == KEYS[i].mode then
             modeIndex = j
@@ -462,7 +447,6 @@ modeSeg = segmented(section("โหมดเปิดหีบ"), MODES, modeInd
     modeIndex = i
 end)
 
--- ===== ช่องตัวเลข =====
 local fieldRow = new("Frame", {
     Size = UDim2.new(1, 0, 0, 50),
     BackgroundTransparency = 1,
@@ -482,7 +466,6 @@ local function getDelay(box)
     return math.max(tonumber(box.Text) or 0.2, 0.05)
 end
 
--- ===== สวิตช์ + สถานะ =====
 local refresh
 local buySwitch, openSwitch
 
@@ -553,7 +536,6 @@ refresh = function()
 end
 refresh()
 
--- ===== ลากหน้าต่าง (รองรับมือถือ) =====
 do
     local dragging, dragStart, startPos
     header.InputBegan:Connect(function(input)
@@ -597,6 +579,5 @@ closeBtn.MouseButton1Click:Connect(function()
     gui:Destroy()
 end)
 
--- ===== รอข้อความเปิดตัวจบ แล้วโชว์หน้าต่าง =====
 repeat task.wait() until introDone
 gui.Enabled = true
